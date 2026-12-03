@@ -1,0 +1,32 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Administration | NAJK_SOFT</title><link rel="stylesheet" href="style.css"><style>
+main{max-width:1100px}.adminbox{overflow:auto}table{width:100%;border-collapse:collapse;min-width:780px}th,td{text-align:left;padding:12px;border-bottom:1px solid var(--line)}th{color:var(--cyan)}.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.toolbar button,.toolbar a{width:auto;margin:0;text-decoration:none}.error{color:#ff9999}.small{font-size:13px}
+</style></head><body><header><div class="brand">NAJK_SOFT</div><p>Administration du recrutement</p></header><main>
+<section class="card" id="login"><h1>Espace administrateur</h1><p class="muted">Accès réservé à l’équipe de recrutement.</p><form id="loginForm"><label for="password">Mot de passe administrateur</label><input id="password" type="password" required autocomplete="current-password"><button class="primary">Se connecter</button><p id="loginError" class="error"></p></form></section>
+<section class="card hidden" id="dashboard"><div class="toolbar"><h1 style="margin-right:auto">Candidatures reçues</h1><button id="refresh">Actualiser</button><a class="secondary" id="export" href="#">Exporter CSV</a><button id="logout" class="secondary">Déconnexion</button></div><p id="count" class="muted"></p><div class="adminbox"><table><thead><tr><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Niveau</th><th>Score</th><th>Date</th></tr></thead><tbody id="rows"></tbody></table></div><p class="small muted">Les scores sont calculés côté serveur. Utilisez également un entretien et un exercice pratique pour la décision finale.</p><p id="loadError" class="error"></p></section>
+</main><script>
+const login=document.getElementById('login'),dash=document.getElementById('dashboard');
+let adminPassword=sessionStorage.getItem('najk_admin_token')||'';
+async function load(){
+ const r=await fetch('/api/admin',{headers:{Authorization:'Bearer '+adminPassword}});
+ const j=await r.json();
+ if(!r.ok) throw new Error(j.error||'Accès refusé.');
+ document.getElementById('rows').innerHTML='';
+ j.candidates.forEach(c=>{
+  const tr=document.createElement('tr');
+  [c.full_name,c.email,c.phone,c.education,`${c.score}/${c.total_questions*5}`,new Date(c.created_at).toLocaleString('fr-FR')].forEach(v=>{
+   const td=document.createElement('td');td.textContent=v??'';tr.appendChild(td);
+  });
+  document.getElementById('rows').appendChild(tr);
+ });
+ document.getElementById('count').textContent=j.candidates.length+' candidature(s)';
+ document.getElementById('export').onclick=async (e)=>{e.preventDefault();try{const r=await fetch('/api/admin?export=csv',{headers:{Authorization:'Bearer '+adminPassword}});if(!r.ok)throw new Error('Export impossible.');const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='candidats_najksoft.csv';a.click();URL.revokeObjectURL(url);}catch(err){document.getElementById('loadError').textContent=err.message;}};
+}
+document.getElementById('loginForm').addEventListener('submit',async e=>{
+ e.preventDefault();adminPassword=document.getElementById('password').value;
+ try{await load();sessionStorage.setItem('najk_admin_token',adminPassword);login.classList.add('hidden');dash.classList.remove('hidden');}
+ catch(err){document.getElementById('loginError').textContent=err.message;}
+});
+document.getElementById('refresh').onclick=()=>load().catch(e=>document.getElementById('loadError').textContent=e.message);
+document.getElementById('logout').onclick=()=>{sessionStorage.removeItem('najk_admin_token');adminPassword='';location.reload();};
+if(adminPassword){load().then(()=>{login.classList.add('hidden');dash.classList.remove('hidden')}).catch(()=>sessionStorage.removeItem('najk_admin_token'));}
+</script></body></html>
